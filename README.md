@@ -15,6 +15,7 @@ to one fixed PLY layout, and `ply_colourise` adds synthetic vertex colours to a 
 | `nano_prc_ply_export` | PRC or PDF → PLY | Extracts the tessellated surfaces as one PLY mesh, with textures as PNG |
 | `mesh2ply` | OFF or PLY → PLY | Converts a mesh to one fixed binary PLY layout, losslessly or with a counted clean-up; needs no nanoPRC. See [mesh2ply/README.md](mesh2ply/README.md) |
 | `ply_colourise` | PLY → PLY | Adds one colour per vertex, from its coordinate along x, y or z (default y) in Moreland's Smooth Cool Warm colour map, to a mesh in mesh2ply's layout; geometry unchanged; needs no nanoPRC. See [ply_colourise/README.md](ply_colourise/README.md) |
+| `ply_baselines.py` | PLY → CSV (and PLY) | Sizes of three plain PLY baselines for a mesh in mesh2ply's layout, at the same tolerances as PRC: float PLY, the same after deflate, and positions quantised on nanoPRC's grid after deflate; Python with numpy, needs no nanoPRC. See [mesh2ply/README.md](mesh2ply/README.md#ply_baselinespy) |
 
 ## ply_import
 
@@ -112,6 +113,7 @@ python tests/check_c99.py --nanoprc /path/to/nanoPRC
 bash tests/roundtrip.sh build/bin/Release roundtrip_out
 python tests/mesh2ply/run_tests.py build/bin/Release/mesh2ply.exe
 python tests/mesh_stats/run_tests.py
+python tests/ply_baselines/run_tests.py
 bash tests/ply_colourise/run_tests.sh build/bin/Release/ply_colourise.exe ply_colourise_test
 ```
 
@@ -124,9 +126,12 @@ folder named.
 | `tests/roundtrip.sh` | Takes each file in `tests/data` through PRC and PDF and all three PLY encodings, and compares the result with the original triangle by triangle: positions, winding, colours and texture coordinates. `tests/make_test_data.py` regenerates `tests/data`. |
 | `tests/mesh2ply/run_tests.py` | mesh2ply's fixtures against golden outputs, the lossless round trip, the three PLY encodings of one cube, and mutated inputs that must each exit cleanly. See [mesh2ply/README.md](mesh2ply/README.md#tests). |
 | `tests/ply_colourise/run_tests.sh` | ply_colourise on mesh2ply's unit cube along each axis, the hand-checked rounding case of its specification, `--replace`, the report and the refusals, against values written out in the script. See [ply_colourise/README.md](ply_colourise/README.md#tests). |
+| `tests/mesh_stats/run_tests.py` | `mesh_topology.py` and `vertex_distance.py` on small meshes with known answers. Needs numpy and scipy. See [mesh2ply/README.md](mesh2ply/README.md#tests). |
+| `tests/ply_baselines/run_tests.py` | `ply_baselines.py`: exact sizes, B1's bytes, a grid worked out by hand, the tau / 2 bound, deflate, the CSV sweep, the refusals and colours, against values written out in the script. Needs numpy (and scipy for one case). See [mesh2ply/README.md](mesh2ply/README.md#tests). |
 
-The continuous-integration build runs the three tests on Linux, macOS and Windows, and the C99 check
-on Linux.
+The continuous-integration build runs the round trip, the mesh2ply and the ply_colourise tests on
+Linux, macOS and Windows, the two Python test scripts on all three (with numpy and scipy installed),
+and the C99 check on Linux.
 
 ## Licence
 

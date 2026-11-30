@@ -127,6 +127,60 @@ original vertex, the most that rounding on three axes can move one. `--metro` ad
 Metro surface distance (Hausdorff and RMS) from PyMeshLab, which is then needed too. Both scripts
 read ply_export's output directly, and write one CSV row per mesh or pair with `--csv`.
 
+## ply_baselines.py
+
+`ply_baselines.py`, beside this file, measures three plain PLY baselines for one mesh, to set beside
+PRC compressed tessellation at the same tolerance. It needs numpy and the standard library's zlib,
+not scipy; see its docstring for the full definitions.
+
+```
+python -I mesh2ply/ply_baselines.py MESH.ply --quant-tolerance F [--quant-tolerance F ...]
+                                    [--colours] [--write-quantised OUT.ply]
+                                    [--write-dequantised OUT.ply] [--csv OUT.csv]
+```
+
+| Baseline | Built as |
+|---|---|
+| B1, binary PLY | positions as float32 `x y z` and faces as a uchar count and three int32 indices, the bytes read: 12 V + 13 T bytes plus the header |
+| B2, B1 after deflate | B1 through zlib at level 6 |
+| B3, quantised PLY after deflate | positions rounded to a global grid of step tau, stored as `ushort` (`uint` if a value passes 65535), faces as in B1, the whole file through zlib at level 6 |
+
+B3's error per axis is at most tau / 2, as for PRC, so B3 against PRC at the same tolerance shows
+what PRC's traversal, prediction and packing add beyond quantisation and generic compression. Its
+grid is built as nanoPRC's writer builds its tolerance (lines as of nanoPRC main c0581d2):
+
+- **Bounding box and diagonal**: over every stored vertex, in double precision
+  (`prc_write_compress_tess.c` lines 235-257).
+- **tau** = F x diagonal, raised to at least diagonal x 2^-28 (`prc_write_tol_resolve`,
+  `prc_write_common.c` lines 153-179). `tau_floor_applied` reports it.
+- **Rounding**: half away from zero, as `llround` (`prc_encode_quantize`, `prc_write_compress_tess.c`
+  line 1459): q = floor((p - min) / tau + 0.5) per axis, from the box's minimum corner.
+- **Deflate**: `zlib.compress(file, 6)`, the same stream settings as nanoPRC's
+  `deflateInit(&strm, Z_DEFAULT_COMPRESSION)` (`prc_write_file_structure.c` line 453). nanoPRC
+  vendors zlib 1.3.2.1-motley; Python's zlib may differ, so each row records `zlib_runtime_version`.
+
+B3's header carries two comments, `comment ply_baselines step <tau>` and `comment ply_baselines origin
+<x> <y> <z>`, so the file decodes as p = origin + q tau; they count in its size, and the header size is
+reported on its own. `--colours` keeps uchar `red green blue` (and `alpha`) in B1 and B3; normals,
+texture coordinates and other properties are always dropped. Nothing is welded or reordered: run
+`mesh2ply --clean` first.
+
+One CSV row per tolerance, so a sweep is one call:
+
+`mesh, colours, vertices_stored, vertices_used, triangles, diagonal, quant_tolerance, tau,
+tau_floor_applied, equiv_bits, q_max, q_type, ply_bytes, ply_deflate_bytes, qply_header_bytes,
+qply_bytes, qply_deflate_bytes, ply_bpv, ply_deflate_bpv, qply_bpv, qply_deflate_bpv,
+grid_shared_vertices, grid_degenerate_triangles, zlib_level, zlib_runtime_version`
+
+V is the number of vertices used by a triangle, and bits per vertex are bytes x 8 / V. `equiv_bits`
+is log2(largest extent / tau). `grid_shared_vertices` counts used vertices whose grid point another
+used vertex shares; `grid_degenerate_triangles` counts triangles with two or three corners on one grid
+point (written anyway). `--csv` appends, writing the header only when the file is new; without it the
+rows go to stdout. `--write-quantised` writes B3 before deflate, and `--write-dequantised` its
+positions decoded back to float32 in this layout, for `vertex_distance.py`; both need a single
+tolerance. Exit codes: 0 done, 1 usage, 2 input refused (not this layout, no triangles, no extent, a
+grid value beyond 2^32 - 1).
+
 ## Exit codes
 
 0 done; 1 usage; 2 I/O error; 3 parse error; 4 invalid mesh; 5 not supported (4D or nD OFF, a
@@ -152,3 +206,14 @@ tests the two measuring scripts on small meshes with known answers (a tetrahedro
 meeting at one vertex, a square, a bow-tie, a sliver with a zero-area triangle, and a tetrahedron
 moved a known distance), with both the old and the sized PLY type names. Its `--metro` cases run only
 when PyMeshLab is installed.
+
+```
+python tests/ply_baselines/run_tests.py
+```
+
+tests `ply_baselines.py`: the exact B1 and B3 sizes of a unit cube, B1's body byte for byte, a grid
+worked out by hand with a value exactly on a half step, the tau / 2 bound on a random mesh (and that the
+largest error is above 0.45 tau, so a grid at half the step would fail), the dequantised file checked
+with `vertex_distance.py`, deflate sizes and round trips, a three-tolerance sweep appended twice to one
+CSV, the refusals and their exit codes, colours, the sized type names, grid sharing, and an unused
+vertex. The comparison of Python's zlib with nanoPRC's vendored zlib is a manual check, not run here.
