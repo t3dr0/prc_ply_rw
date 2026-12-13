@@ -68,6 +68,7 @@ What it reads:
 ```
 nano_prc_ply_export <input.pdf|input.prc> <output.ply>
                     [--ascii | --big-endian] [--no-normals] [--no-colors] [--no-texture]
+                    [--quality fast|medium|exact] [--exact-geom-only]
 ```
 
 Writes binary little-endian PLY by default. Every surface tessellation goes into one indexed mesh,
@@ -84,6 +85,12 @@ with vertices shared as the reader gives them.
   `comment TextureFile` lines. With more than one texture each face also carries `texnumber`. A
   texture larger than 2^28 bytes, or with other than 1 to 4 channels, is not written: the PNG writer,
   stb_image_write v1.16, does not check its size arithmetic (CVE-2026-102805).
+- Exact geometry: a part that has no stored tessellation is made from its exact geometry (the B-rep) by
+  nanoPRC and goes into the same mesh, placed by the model tree, with its face colours. `--quality` says
+  how finely it is tessellated: `fast` (the default), `medium` (about twice the triangles) or `exact`
+  (the finest and slowest). `--exact-geom-only` makes every part from its exact geometry and ignores the
+  stored tessellations; if that fails, or gives no triangles, nothing has been written yet and the stored
+  tessellations are used instead, with a warning. The wire edges of a body are not written.
 - Positions are written in each tessellation's own coordinates, as `obj_export` writes them: part
   placement transforms are not applied. Wire and markup tessellations are not exported.
 
